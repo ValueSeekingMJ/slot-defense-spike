@@ -1,0 +1,630 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>시험판 3 · 슬롯 카지노 디펜스 (컨셉·피처·유혹 상성)</title>
+<style>
+  body { margin: 0; touch-action: manipulation; -webkit-tap-highlight-color: transparent; background: #15161a; color: #e8e8ea; font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; }
+  #wrap { display: flex; gap: 16px; padding: 16px; align-items: flex-start; }
+  canvas { background: #1d1f25; border-radius: 6px; cursor: pointer; display: block; }
+  #side { width: 390px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; }
+  .group { background: #24262d; border-radius: 6px; padding: 10px; }
+  .group h3 { margin: 0 0 8px; font-size: 13px; color: #a9abb8; font-weight: normal; }
+  button { background: #33363f; color: #e8e8ea; border: 1px solid #454955; border-radius: 4px; padding: 6px 9px; margin: 2px 1px; cursor: pointer; font-family: inherit; font-size: 13px; }
+  button:hover:not(:disabled) { background: #3d414c; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.on { background: #c9a227; color: #15161a; border-color: #c9a227; }
+  button.big { font-size: 15px; padding: 8px 14px; font-weight: bold; }
+  .note { color: #9a9cab; font-size: 12px; line-height: 1.55; margin: 0; }
+  #msg { min-height: 22px; color: #f0b35a; font-size: 14px; margin: 6px 0; }
+  .stat { display: flex; justify-content: space-between; margin: 3px 0; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 4px 0; }
+  .chip { display: inline-block; padding: 1px 6px; border-radius: 3px; font-size: 12px; color: #15161a; font-weight: bold; }
+  #preview div { font-size: 13px; margin: 2px 0; }
+  #towerBox .none { color: #777a88; font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  td { padding: 2px 4px; }
+  td:last-child { text-align: right; }
+  #over { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none; align-items: center; justify-content: center; z-index: 10; }
+  #over > div { background: #24262d; border-radius: 10px; padding: 20px 24px; width: 440px; }
+  #over h2 { margin: 0 0 10px; font-size: 20px; }
+  #left { flex: 0 0 auto; }
+  /* 휴대폰·좁은 화면: 지도 위, 패널 아래로 쌓기 */
+  @media (max-width: 1250px) {
+    #wrap { flex-direction: column; padding: 8px; gap: 8px; align-items: stretch; }
+    #left { width: 100%; }
+    canvas { width: min(100%, calc((100vh - 70px) * 17 / 11)); height: auto; margin: 0 auto; }
+    #side { width: 100%; }
+    button { padding: 9px 12px; font-size: 14px; }
+    #over > div { width: calc(100% - 40px); }
+  }
+  /* 휴대폰 가로: 지도 왼쪽, 패널 오른쪽(패널만 스크롤) */
+  @media (orientation: landscape) and (max-height: 560px) {
+    #wrap { flex-direction: row; padding: 6px; gap: 8px; height: 100vh; box-sizing: border-box; }
+    #left { width: auto; }
+    canvas { width: auto; height: calc(100vh - 40px); }
+    #msg { margin: 2px 0; font-size: 12px; min-height: 16px; }
+    #side { flex: 1; width: auto; height: calc(100vh - 12px); overflow-y: auto; }
+    button { padding: 7px 10px; font-size: 13px; }
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="left">
+    <canvas id="cv"></canvas>
+    <div id="msg"></div>
+  </div>
+  <div id="side">
+    <div class="group">
+      <div class="stat"><span>칩</span><b id="chips"></b></div>
+      <div class="stat"><span>소문 (걸어 나간 사람)</span><b id="rumor"></b></div>
+      <div class="stat"><span>라운드</span><b id="round"></b></div>
+      <div class="row" style="margin-top:8px">
+        <button id="nextBtn" class="big">다음 라운드 시작</button>
+        <span>
+          <button data-speed="1" class="on">1배</button><button data-speed="2">2배</button><button data-speed="3">3배</button>
+          <button id="pause">일시정지</button>
+        </span>
+      </div>
+    </div>
+    <div class="group">
+      <h3 id="previewHead">다음 라운드에 오는 사람</h3>
+      <div id="preview"></div>
+    </div>
+    <div class="group">
+      <h3>컨셉 타워 사기 (누른 뒤 빈 칸을 누르세요)</h3>
+      <button data-buy="buffalo">버팔로 컨셉 · 150칩</button>
+      <button data-buy="wheel">휠 컨셉 · 200칩</button>
+      <button id="cancelBuy" style="display:none">취소</button>
+    </div>
+    <div class="group" id="towerBox"></div>
+    <div class="group">
+      <h3>사람마다 넘어가는 유혹이 다릅니다 (약한 유혹에 2배)</h3>
+      <div id="legend"></div>
+      <p class="note" style="margin-top:6px">
+        · 컨셉이 공격 모양을 정합니다. 버팔로는 가까운 길에서 입구 쪽으로 1초 돌진, 휠은 주변 원 안의 사람 전부.<br>
+        · 피처를 사면 릴에 그 피처의 심볼이 들어가고, 조건이 맞으면 컨셉 기술이 그 피처의 유혹(피해 종류)으로 나갑니다.<br>
+        · <span style="color:#ffd34d">프리스핀</span>: ★ 3개면 5회 연속 발사, 프리스핀 중 ★ 2개면 리트리거(+3회, 피해 +50%).<br>
+        · <span style="color:#4fd1c5">링크</span>: ◎가 나올 때마다 게이지가 차고, 6칸이 차면 강하게 한 번.<br>
+        · <span style="color:#f78fb3">픽게임</span>: ?가 하나라도 뜨면 상자를 골라 작게 한 번(x1~x3).<br>
+        · 같은 타워의 피처 값은 두 번째 2배, 세 번째 4배입니다.
+      </p>
+    </div>
+  </div>
+</div>
+<div id="over"><div>
+  <h2 id="overTitle"></h2>
+  <div id="overText"></div>
+  <button id="again" style="margin-top:12px">처음부터 다시</button>
+</div></div>
+
+<script>
+// ---------- 기본 설정 ----------
+const COLS = 17, ROWS = 11, CS = 48;
+const cv = document.getElementById('cv');
+cv.width = COLS * CS; cv.height = ROWS * CS;
+const ctx = cv.getContext('2d');
+
+// 고정 길: 입구(0,2)에서 출구(16,8)까지. 가운데에 통로 두 개가 한 칸 사이로 붙은 구간이 있다.
+const PATH_MOVES = 'RRRRR' + 'DDDDDD' + 'RRRR' + 'UUUUUU' + 'RR' + 'DDDDDD' + 'RRRRR';
+const PATH = (() => {
+  const p = [{ c: 0, r: 2 }]; let c = 0, r = 2;
+  const st = { R: [1, 0], L: [-1, 0], U: [0, -1], D: [0, 1] };
+  for (const m of PATH_MOVES) { c += st[m][0]; r += st[m][1]; p.push({ c, r }); }
+  return p;
+})();
+const PATH_LEN = PATH.length - 1;
+const onPath = new Set(PATH.map(p => p.r * COLS + p.c));
+
+// 피해 종류(=피처)
+const TYPES = {
+  base: { name: '평소', color: '#b0b3c0' },
+  fs: { name: '프리스핀', color: '#ffd34d' },
+  link: { name: '링크', color: '#4fd1c5' },
+  pick: { name: '픽게임', color: '#f78fb3' },
+};
+const FEATS = ['fs', 'link', 'pick'];
+const FEAT_BASE_COST = 120;
+
+// 사람(몹)
+const MOBS = {
+  weak: { name: '도박에 취약한 사람', hp: 6, spd: 1.4, weak: 'pick', reward: 4, body: '#b98d5a', size: 1 },
+  normal: { name: '일반인', hp: 18, spd: 1.3, weak: 'link', reward: 7, body: '#6f8fbf', size: 1 },
+  pious: { name: '신앙인', hp: 80, spd: 1.0, weak: 'fs', reward: 16, body: '#e6e2d6', size: 1.2 },
+  saint: { name: '성자 (보스)', hp: 2500, spd: 0.55, weak: 'fs', reward: 150, body: '#f2e3a0', size: 1.7 },
+};
+
+// 고정 라운드 편성: [사람 종류, 수, 간격(초), 시작 지연(초)]
+const ROUNDS = [
+  [['weak', 10, 1.0, 0]],
+  [['weak', 14, 0.9, 0]],
+  [['weak', 12, 0.8, 0], ['normal', 3, 1.5, 4]],
+  [['normal', 8, 1.0, 0]],
+  [['weak', 22, 0.45, 0]],
+  [['normal', 10, 0.8, 0], ['weak', 10, 0.6, 3]],
+  [['pious', 1, 1, 0], ['normal', 6, 0.9, 2]],
+  [['normal', 16, 0.6, 0]],
+  [['pious', 3, 2.0, 0], ['weak', 22, 0.4, 1]],
+  [['normal', 20, 0.45, 0], ['pious', 2, 2.5, 5]],
+  [['weak', 34, 0.3, 0]],
+  [['pious', 6, 1.4, 0]],
+  [['normal', 20, 0.45, 0], ['pious', 4, 1.8, 2]],
+  [['weak', 26, 0.3, 0], ['normal', 16, 0.5, 2], ['pious', 6, 1.5, 4]],
+  [['saint', 1, 1, 0], ['pious', 6, 1.6, 3], ['normal', 12, 0.6, 1]],
+];
+const RUMOR_MAX = 20;
+// 시험용 임시 수치
+const TUNE = { startChips: 350, hpStep: 0.30 };
+const roundHpScale = n => 1 + TUNE.hpStep * (n - 1);
+
+const TOWER = {
+  buffalo: { name: '버팔로', cost: 150, base: 4, interval: 0.8, range: 2.5 },
+  wheel: { name: '휠', cost: 200, base: 2, interval: 0.9, range: 2.3 },
+};
+const SYMS = ['7', '◆', '♣', '♥', 'B'];
+const RUN_SPEED = 12, RUN_TIME = 1;
+
+let towers, enemies, effects, spawnQ;
+let chips, rumor, roundNo, inRound, roundT, buyMode, selected, speed = 1, paused = false, over = false;
+let hover = null, msgT = 0;
+
+// ---------- 유틸 ----------
+const inB = (c, r) => c >= 0 && r >= 0 && c < COLS && r < ROWS;
+const center = t => ({ x: t.c + 0.5, y: t.r + 0.5 });
+const d2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+function say(text) { document.getElementById('msg').textContent = text; msgT = 2.5; }
+
+function segPoint(seg, s) {
+  if (seg.length === 1) return { x: seg[0].c + 0.5, y: seg[0].r + 0.5 };
+  const L = seg.length - 1;
+  const cl = Math.max(0, Math.min(L, s));
+  const i = Math.min(L - 1, Math.floor(cl)), f = cl - i;
+  let x = seg[i].c + 0.5 + (seg[i + 1].c - seg[i].c) * f;
+  let y = seg[i].r + 0.5 + (seg[i + 1].r - seg[i].r) * f;
+  if (s < 0) { x -= (seg[1].c - seg[0].c) * -s; y -= (seg[1].r - seg[0].r) * -s; }
+  if (s > L) { x += (seg[L].c - seg[L - 1].c) * (s - L); y += (seg[L].r - seg[L - 1].r) * (s - L); }
+  return { x, y };
+}
+
+// ---------- 판 시작 ----------
+function newGame() {
+  towers = []; enemies = []; effects = []; spawnQ = [];
+  chips = TUNE.startChips; rumor = 0; roundNo = 0; inRound = false; roundT = 0; buyMode = null; selected = null; over = false;
+  document.getElementById('over').style.display = 'none';
+  renderAll();
+}
+
+function startRound() {
+  if (inRound || over || roundNo >= ROUNDS.length) return;
+  roundNo++; inRound = true; roundT = 0;
+  spawnQ = [];
+  for (const [type, n, gap, delay] of ROUNDS[roundNo - 1]) for (let i = 0; i < n; i++) spawnQ.push({ t: delay + i * gap, type });
+  spawnQ.sort((a, b) => a.t - b.t);
+  renderAll();
+}
+
+function endRound() {
+  inRound = false;
+  const bonus = 50 + 10 * roundNo;
+  chips += bonus;
+  if (roundNo >= ROUNDS.length) { finish(true); return; }
+  say(`${roundNo}라운드 끝 · 보너스 ${bonus}칩`);
+  renderAll();
+}
+
+function finish(win) {
+  over = true; inRound = false;
+  document.getElementById('overTitle').textContent = win ? '영업 대성공! 15라운드를 모두 버텼습니다' : '소문이 퍼져 영업정지';
+  const f = n => Math.round(n).toLocaleString('ko-KR');
+  const rows = towers.map((t, i) => `<li>${i + 1}. ${TOWER[t.type].name} [${FEATS.filter(k => t.feats[k]).map(k => TYPES[k].name).join('·') || '피처 없음'}] — ` +
+    Object.keys(TYPES).filter(k => t.dmg[k] > 0).map(k => `<span style="color:${TYPES[k].color}">${TYPES[k].name} ${f(t.dmg[k])}</span>`).join(' · ') + '</li>').join('');
+  document.getElementById('overText').innerHTML = `<p>${win ? '' : `${roundNo}라운드에서 끝났습니다. `}남은 칩 ${f(chips)} · 소문 ${rumor}/${RUMOR_MAX}</p><ul style="font-size:13px;line-height:1.6;padding-left:18px">${rows}</ul>`;
+  document.getElementById('over').style.display = 'flex';
+}
+
+// ---------- 타워 ----------
+function nearestPathIdx(t) {
+  let bi = 0, bd = Infinity;
+  for (let i = 0; i < PATH.length; i++) {
+    const d = Math.hypot(PATH[i].c - t.c, PATH[i].r - t.r);
+    if (d <= bd + 1e-6) { bd = d; bi = i; }
+  }
+  return bi;
+}
+function makeTower(type, c, r) {
+  const t = { type, c, r, feats: { fs: false, link: false, pick: false }, cd: 0.3, reels: ['7', '◆', '♣'], spinT: 0, fs: 0, lv: 0, linkG: 0, seg: null,
+    dmg: { base: 0, fs: 0, link: 0, pick: 0 }, trig: { fs: 0, link: 0, pick: 0 } };
+  if (type === 'buffalo') {
+    const bi = nearestPathIdx(t);
+    t.seg = PATH.slice(Math.max(0, bi - RUN_SPEED * RUN_TIME), bi + 1).reverse();
+  }
+  return t;
+}
+const featCount = t => FEATS.filter(k => t.feats[k]).length;
+const nextFeatCost = t => FEAT_BASE_COST * Math.pow(2, featCount(t));
+const wheelRadius = t => 2.2 + 0.35 * (t.fs > 0 ? t.lv : 0);
+
+function canPlace(c, r) {
+  if (onPath.has(r * COLS + c)) return false;
+  return !towers.some(t => t.c === c && t.r === r);
+}
+function buyTower(type, c, r) {
+  if (!canPlace(c, r)) { say('길 위나 다른 타워 자리에는 놓을 수 없습니다.'); return false; }
+  if (chips < TOWER[type].cost) { say('칩이 모자랍니다.'); return false; }
+  chips -= TOWER[type].cost;
+  const t = makeTower(type, c, r);
+  towers.push(t); selected = t; buyMode = null;
+  renderAll(); return true;
+}
+function buyFeat(t, k) {
+  if (t.feats[k]) return false;
+  const cost = nextFeatCost(t);
+  if (chips < cost) { say('칩이 모자랍니다.'); return false; }
+  chips -= cost; t.feats[k] = true;
+  renderAll(); return true;
+}
+
+// ---------- 전투 ----------
+function spawn(type) {
+  const m = MOBS[type], hp = Math.round(m.hp * roundHpScale(roundNo));
+  enemies.push({ type, s: 0, x: PATH[0].c + 0.5, y: PATH[0].r + 0.5, hp, max: hp, spd: m.spd, dead: false, flash: 0 });
+}
+
+function hit(e, amount, t, type) {
+  if (e.dead) return;
+  const mult = MOBS[e.type].weak === type ? 2 : 1;
+  const dmg = amount * mult;
+  const dealt = Math.min(dmg, e.hp);
+  e.hp -= dmg; t.dmg[type] += dealt; e.flash = 0.12; e.lastType = type;
+  if (e.hp <= 0) {
+    e.dead = true; chips += MOBS[e.type].reward;
+    if (e.type === 'pious' || e.type === 'saint') floatText(e.x, e.y - 0.4, e.type === 'saint' ? '성자도 무너졌다!' : '신앙이 흔들렸다', TYPES[type].color, e.type === 'saint' ? 18 : 13);
+  }
+}
+
+function baseTarget(t) {
+  let best = null, bestS = -1;
+  const c = center(t), R = TOWER[t.type].range;
+  for (const e of enemies) if (!e.dead && d2(e, c) <= R && e.s > bestS) { best = e; bestS = e.s; }
+  return best;
+}
+function onSeg(e, seg) { return seg && seg.some(p => Math.hypot(e.x - (p.c + 0.5), e.y - (p.r + 0.5)) < 0.75); }
+function canAct(t) {
+  if (baseTarget(t)) return true;
+  if (t.type === 'buffalo') return enemies.some(e => !e.dead && onSeg(e, t.seg));
+  return enemies.some(e => !e.dead && d2(e, center(t)) <= wheelRadius(t));
+}
+
+function spinReels(t) {
+  const pStar = t.fs > 0 ? 0.22 : 0.28, pLink = 0.15, pPick = 0.06;
+  t.reels = [0, 1, 2].map(() => {
+    const x = Math.random(); let acc = 0;
+    if (t.feats.fs) { acc += pStar; if (x < acc) return '★'; }
+    if (t.feats.link) { acc += pLink; if (x < acc) return '◎'; }
+    if (t.feats.pick) { acc += pPick; if (x < acc) return '?'; }
+    return SYMS[Math.floor(Math.random() * SYMS.length)];
+  });
+  t.spinT = 0.2;
+}
+
+function floatText(x, y, str, color, size = 14) {
+  const stack = effects.filter(f => f.kind === 'text' && Math.abs(f.x - x) < 1 && Math.abs(f.y0 - y) < 1.5 && f.t < 0.6).length;
+  effects.push({ kind: 'text', x, y: y - stack * 0.45, y0: y, str, color, size, t: 0, dur: 1.1 });
+}
+
+// 컨셉 기술 발사: 모양은 컨셉, 피해 종류는 피처
+function signature(t, type, power) {
+  const c = center(t);
+  if (t.type === 'buffalo') {
+    effects.push({ kind: 'herd', tower: t, seg: t.seg, s: -0.3, tt: 0, dur: RUN_TIME, dmg: 12 * power, type, n: 3 + (type === 'fs' ? t.lv : 0), hitSet: new Set() });
+  } else {
+    const roll = [1, 1, 2, 2, 3, 5][Math.floor(Math.random() * 6)];
+    effects.push({ kind: 'wheel', tower: t, t: 0, dur: 0.5, mult: roll, dmg: 5 * roll * power, type, radius: wheelRadius(t), applied: false });
+  }
+}
+
+function towerAct(t) {
+  spinReels(t);
+  const c = center(t);
+  const nStar = t.reels.filter(s => s === '★').length, nLink = t.reels.filter(s => s === '◎').length, nPick = t.reels.filter(s => s === '?').length;
+  if (t.fs > 0) {
+    t.fs--;
+    signature(t, 'fs', 1 + 0.5 * t.lv);
+    if (nStar >= 2) { t.fs += 3; t.lv++; floatText(c.x, c.y - 1.2, `리트리거! Lv${t.lv + 1}`, TYPES.fs.color, 15); }
+    if (t.fs === 0) t.lv = 0;
+  } else {
+    const e = baseTarget(t);
+    if (e) {
+      hit(e, TOWER[t.type].base, t, 'base');
+      effects.push({ kind: 'shot', x1: c.x, y1: c.y, x2: e.x, y2: e.y, color: '#c9cbd6', t: 0, dur: 0.12 });
+    }
+    if (t.feats.fs && nStar >= 3) { t.fs = 5; t.lv = 0; t.trig.fs++; floatText(c.x, c.y - 1.2, '프리스핀 5회!', TYPES.fs.color, 16); }
+  }
+  if (t.feats.link && nLink > 0) {
+    t.linkG += nLink;
+    if (t.linkG >= 6) { t.linkG = 0; t.trig.link++; signature(t, 'link', 1.6); floatText(c.x, c.y - 1.2, '링크 완성!', TYPES.link.color, 15); }
+  }
+  if (t.feats.pick && nPick > 0) {
+    const m = [1, 1, 1, 2, 2, 3][Math.floor(Math.random() * 6)];
+    t.trig.pick++; signature(t, 'pick', 0.6 * m);
+    floatText(c.x, c.y - 1.2, `픽! x${m}`, TYPES.pick.color, 13);
+  }
+}
+
+function update(dt) {
+  if (inRound) {
+    roundT += dt;
+    while (spawnQ.length && spawnQ[0].t <= roundT) spawn(spawnQ.shift().type);
+  }
+  for (const e of enemies) {
+    if (e.dead) continue;
+    e.flash = Math.max(0, e.flash - dt);
+    e.s += e.spd * dt;
+    if (e.s >= PATH_LEN) { e.dead = true; rumor++; floatText(PATH[PATH_LEN].c + 0.5, PATH[PATH_LEN].r - 0.2, '정신 차리고 나감', '#ff9b8a', 12); continue; }
+    const p = segPoint(PATH, e.s); e.x = p.x; e.y = p.y;
+  }
+  for (const t of towers) {
+    t.spinT = Math.max(0, t.spinT - dt);
+    t.cd -= dt;
+    if (t.cd <= 0) { if (canAct(t)) { towerAct(t); t.cd = TOWER[t.type].interval; } else t.cd = 0; }
+  }
+  for (const f of effects) {
+    if (f.kind === 'herd') {
+      f.s += RUN_SPEED * dt; f.tt += dt;
+      const head = segPoint(f.seg, f.s);
+      for (const e of enemies) {
+        if (e.dead || f.hitSet.has(e)) continue;
+        if (Math.hypot(e.x - head.x, e.y - head.y) < 0.8) { f.hitSet.add(e); hit(e, f.dmg, f.tower, f.type); }
+      }
+      if (f.tt >= f.dur || f.s > f.seg.length - 1 + 0.4) f.done = true;
+    } else if (f.kind === 'wheel') {
+      f.t += dt;
+      if (!f.applied && f.t >= f.dur) {
+        f.applied = true;
+        const c = center(f.tower);
+        for (const e of enemies) if (!e.dead && d2(e, c) <= f.radius) hit(e, f.dmg, f.tower, f.type);
+        effects.push({ kind: 'ring', x: c.x, y: c.y, R: f.radius, color: TYPES[f.type].color, t: 0, dur: 0.35 });
+        if (f.mult >= 3) floatText(c.x, c.y - 0.2, `x${f.mult}`, TYPES[f.type].color, f.mult >= 5 ? 18 : 14);
+      }
+      if (f.t > f.dur + 0.15) f.done = true;
+    } else { f.t += dt; if (f.t >= f.dur) f.done = true; }
+  }
+  effects = effects.filter(f => !f.done);
+  enemies = enemies.filter(e => !e.dead);
+  if (rumor >= RUMOR_MAX && !over) { finish(false); return; }
+  if (inRound && !spawnQ.length && !enemies.length) endRound();
+}
+
+// ---------- 그리기 ----------
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+function drawTowerBody(type, cx, cy, fast, k = 1) {
+  ctx.save(); ctx.translate(cx, cy); ctx.scale(k, k); ctx.translate(-cx, -cy);
+  drawTowerBodyRaw(type, cx, cy, fast);
+  ctx.restore();
+}
+function drawTowerBodyRaw(type, cx, cy, fast) {
+  if (type === 'buffalo') {
+    ctx.fillStyle = '#9a6a3a'; roundRect(cx - 19, cy - 19, 38, 38, 7); ctx.fill();
+    ctx.fillStyle = '#5a3a1e'; ctx.beginPath(); ctx.ellipse(cx, cy + 3, 11, 9, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#efe3c8'; ctx.lineWidth = 3; ctx.beginPath();
+    ctx.arc(cx - 12, cy - 2, 7, -0.2, -Math.PI * 0.85, true); ctx.moveTo(cx + 12 + 7 * Math.cos(-0.2), cy - 2 + 7 * Math.sin(-0.2));
+    ctx.arc(cx + 12, cy - 2, 7, Math.PI + 0.2, -Math.PI * 0.15, false); ctx.stroke();
+  } else {
+    const spin = performance.now() / 1000 * (fast ? 6 : 1.2);
+    for (let k = 0; k < 8; k++) {
+      ctx.fillStyle = k % 2 ? '#7d5cc9' : '#c9a227';
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, 18, spin + k * Math.PI / 4, spin + (k + 1) * Math.PI / 4); ctx.fill();
+    }
+    ctx.fillStyle = '#23252c'; ctx.beginPath(); ctx.arc(cx, cy, 5, 0, Math.PI * 2); ctx.fill();
+  }
+}
+function drawPerson(e) {
+  const m = MOBS[e.type], x = e.x * CS, y = e.y * CS, k = m.size;
+  const weakC = TYPES[m.weak].color;
+  ctx.fillStyle = e.flash ? '#ffffff' : m.body;
+  roundRect(x - 7 * k, y - 1 * k, 14 * k, 13 * k, 4 * k); ctx.fill();
+  ctx.beginPath(); ctx.arc(x, y - 7 * k, 6 * k, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = weakC; ctx.lineWidth = 2; ctx.stroke(); // 머리 테두리 = 약한 유혹 색
+  if (e.type === 'saint') { ctx.strokeStyle = '#ffe680'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(x, y - 15 * k, 7 * k, 2.5 * k, 0, 0, Math.PI * 2); ctx.stroke(); }
+  const bw = 24 * k, by = y - 17 * k;
+  ctx.fillStyle = '#000'; ctx.fillRect(x - bw / 2, by, bw, 4);
+  ctx.fillStyle = '#7fb3ff'; ctx.fillRect(x - bw / 2, by, bw * Math.max(0, e.hp / e.max), 4); // 의지력
+}
+
+function draw() {
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    ctx.fillStyle = onPath.has(r * COLS + c) ? '#3a3226' : '#23252c';
+    ctx.fillRect(c * CS + 1, r * CS + 1, CS - 2, CS - 2);
+  }
+  ctx.strokeStyle = 'rgba(230,200,150,0.25)'; ctx.lineWidth = 2; ctx.beginPath();
+  PATH.forEach((p, i) => { const x = (p.c + 0.5) * CS, y = (p.r + 0.5) * CS; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+  ctx.stroke();
+  const a = PATH[0], b = PATH[PATH_LEN];
+  ctx.fillStyle = '#3f8f5a'; ctx.fillRect(a.c * CS + 4, a.r * CS + 4, CS - 8, CS - 8);
+  ctx.fillStyle = '#a8443f'; ctx.fillRect(b.c * CS + 4, b.r * CS + 4, CS - 8, CS - 8);
+  ctx.fillStyle = '#fff'; ctx.font = '12px Malgun Gothic';
+  ctx.fillText('입구', (a.c + 0.5) * CS, (a.r + 0.5) * CS); ctx.fillText('출구', (b.c + 0.5) * CS, (b.r + 0.5) * CS);
+
+  for (const t of towers) {
+    const hl = t === selected;
+    if (t.type === 'buffalo') {
+      ctx.save(); ctx.setLineDash([6, 6]); ctx.lineWidth = 3;
+      ctx.strokeStyle = hl ? 'rgba(230,170,90,0.9)' : 'rgba(200,140,80,0.25)';
+      ctx.beginPath(); t.seg.forEach((p, i) => { const x = (p.c + 0.5) * CS, y = (p.r + 0.5) * CS; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.stroke(); ctx.restore();
+    } else {
+      ctx.save(); ctx.setLineDash([4, 6]); ctx.lineWidth = 2; ctx.strokeStyle = hl ? 'rgba(180,150,255,0.85)' : 'rgba(150,120,230,0.22)';
+      ctx.beginPath(); ctx.arc((t.c + 0.5) * CS, (t.r + 0.5) * CS, wheelRadius(t) * CS, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    }
+    if (hl) { ctx.save(); ctx.setLineDash([2, 4]); ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc((t.c + 0.5) * CS, (t.r + 0.5) * CS, TOWER[t.type].range * CS, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
+  }
+
+  for (const e of enemies) drawPerson(e);
+
+  for (const t of towers) {
+    const x = t.c * CS, y = t.r * CS, cx = x + CS / 2, cy = y + CS / 2;
+    if (t.fs > 0) { ctx.fillStyle = 'rgba(255,211,77,0.18)'; ctx.fillRect(x - 3, y - 3, CS + 6, CS + 6); }
+    // 칸 안 배치: 위쪽 릴 3칸 → 링크 게이지 → 타워 몸체 → 아래쪽 피처 점 (타워를 붙여 놓아도 서로 안 가림)
+    ctx.fillStyle = '#17181d'; ctx.fillRect(x + 2, y + 2, CS - 4, CS - 4);
+    drawTowerBody(t.type, cx, cy + 6, t.fs > 0, 0.62);
+    if (t === selected) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.strokeRect(x + 2, y + 2, CS - 4, CS - 4); }
+    FEATS.forEach((k, i) => { ctx.fillStyle = t.feats[k] ? TYPES[k].color : '#3a3d47'; ctx.beginPath(); ctx.arc(cx - 10 + i * 10, y + CS - 6, 3.2, 0, Math.PI * 2); ctx.fill(); });
+    if (t.feats.link) { ctx.fillStyle = '#0f1013'; ctx.fillRect(x + 5, y + 17, CS - 10, 3); ctx.fillStyle = TYPES.link.color; ctx.fillRect(x + 5, y + 17, (CS - 10) * t.linkG / 6, 3); }
+    const rw = 13, rx = cx - rw * 1.5, ry = y + 3;
+    for (let k = 0; k < 3; k++) {
+      const s = t.spinT > 0 ? SYMS[Math.floor(Math.random() * SYMS.length)] : t.reels[k];
+      ctx.fillStyle = '#0f1013'; ctx.fillRect(rx + k * rw, ry, rw - 1, 13);
+      ctx.fillStyle = s === '★' ? TYPES.fs.color : s === '◎' ? TYPES.link.color : s === '?' ? TYPES.pick.color : '#cfd1da';
+      ctx.font = 'bold 10px Malgun Gothic'; ctx.fillText(s, rx + k * rw + rw / 2 - 0.5, ry + 7);
+    }
+    if (t.fs > 0) { ctx.font = 'bold 11px Malgun Gothic'; ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.strokeText(`FS ${t.fs}·Lv${t.lv + 1}`, cx, cy + 6); ctx.fillStyle = TYPES.fs.color; ctx.fillText(`FS ${t.fs}·Lv${t.lv + 1}`, cx, cy + 6); }
+  }
+
+  for (const f of effects) {
+    if (f.kind === 'shot') {
+      ctx.strokeStyle = f.color; ctx.lineWidth = 2; ctx.globalAlpha = 1 - f.t / f.dur;
+      ctx.beginPath(); ctx.moveTo(f.x1 * CS, f.y1 * CS); ctx.lineTo(f.x2 * CS, f.y2 * CS); ctx.stroke(); ctx.globalAlpha = 1;
+    } else if (f.kind === 'herd') {
+      const col = TYPES[f.type].color;
+      for (let k = f.n - 1; k >= 0; k--) {
+        const p = segPoint(f.seg, f.s - k * 0.45), wob = Math.sin(f.s * 9 + k) * 3;
+        ctx.fillStyle = 'rgba(210,190,150,0.22)'; ctx.beginPath(); ctx.arc(p.x * CS, p.y * CS + 6, 15, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#6b4423'; ctx.beginPath(); ctx.ellipse(p.x * CS, p.y * CS + wob, 13, 10, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.stroke();
+        ctx.fillStyle = '#efe3c8'; ctx.fillRect(p.x * CS - 10, p.y * CS - 11 + wob, 4, 4); ctx.fillRect(p.x * CS + 6, p.y * CS - 11 + wob, 4, 4);
+      }
+    } else if (f.kind === 'wheel') {
+      const c = center(f.tower), prog = Math.min(1, f.t / f.dur), ang = (1 - Math.pow(1 - prog, 3)) * 14;
+      ctx.save(); ctx.translate(c.x * CS, c.y * CS);
+      for (let k = 0; k < 10; k++) { ctx.fillStyle = k % 2 ? TYPES[f.type].color : '#2a2c33'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, 32, ang + k * Math.PI / 5, ang + (k + 1) * Math.PI / 5); ctx.fill(); }
+      ctx.restore();
+    } else if (f.kind === 'ring') {
+      const p = f.t / f.dur;
+      ctx.globalAlpha = 1 - p; ctx.strokeStyle = f.color; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.arc(f.x * CS, f.y * CS, f.R * CS * (0.4 + 0.6 * p), 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
+    } else if (f.kind === 'text') {
+      const p = f.t / f.dur;
+      ctx.globalAlpha = 1 - p * p; ctx.fillStyle = f.color; ctx.font = `bold ${f.size}px Malgun Gothic`; ctx.strokeStyle = '#000'; ctx.lineWidth = 3;
+      ctx.strokeText(f.str, f.x * CS, (f.y - p * 0.6) * CS); ctx.fillText(f.str, f.x * CS, (f.y - p * 0.6) * CS); ctx.globalAlpha = 1;
+    }
+  }
+
+  if (buyMode && hover) {
+    const ok = canPlace(hover.c, hover.r);
+    ctx.globalAlpha = 0.55; drawTowerBody(buyMode, (hover.c + 0.5) * CS, (hover.r + 0.5) * CS + 6, false, 0.62); ctx.globalAlpha = 1;
+    ctx.strokeStyle = ok ? '#7ddc7d' : '#e05a4a'; ctx.lineWidth = 3; ctx.strokeRect(hover.c * CS + 2, hover.r * CS + 2, CS - 4, CS - 4);
+    if (ok) {
+      if (buyMode === 'wheel') { ctx.save(); ctx.setLineDash([4, 6]); ctx.strokeStyle = 'rgba(180,150,255,0.8)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc((hover.c + 0.5) * CS, (hover.r + 0.5) * CS, 2.2 * CS, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
+      else { const tmp = makeTower('buffalo', hover.c, hover.r); ctx.save(); ctx.setLineDash([6, 6]); ctx.strokeStyle = 'rgba(230,170,90,0.85)'; ctx.lineWidth = 3; ctx.beginPath(); tmp.seg.forEach((p, i) => { const x = (p.c + 0.5) * CS, y = (p.r + 0.5) * CS; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.stroke(); ctx.restore(); }
+    }
+  } else if (hover) { ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = 2; ctx.strokeRect(hover.c * CS + 1, hover.r * CS + 1, CS - 2, CS - 2); }
+
+  if (!inRound && !over) {
+    ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(0, 0, cv.width, 30);
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 14px Malgun Gothic';
+    ctx.fillText(roundNo === 0 ? '타워를 놓고 "다음 라운드 시작"을 누르세요' : `${roundNo}라운드 끝 · 준비되면 다음 라운드를 시작하세요`, cv.width / 2, 15);
+  } else if (paused) {
+    ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(0, 0, cv.width, 30); ctx.fillStyle = '#fff'; ctx.font = 'bold 14px Malgun Gothic'; ctx.fillText('일시정지', cv.width / 2, 15);
+  }
+}
+
+// ---------- 오른쪽 패널 ----------
+function renderAll() {
+  document.getElementById('chips').textContent = chips.toLocaleString('ko-KR');
+  document.getElementById('rumor').textContent = `${rumor} / ${RUMOR_MAX}`;
+  document.getElementById('rumor').style.color = rumor >= RUMOR_MAX - 5 ? '#e05a4a' : '#e8e8ea';
+  document.getElementById('round').textContent = `${roundNo} / ${ROUNDS.length}`;
+  const nb = document.getElementById('nextBtn');
+  nb.disabled = inRound || over || roundNo >= ROUNDS.length;
+  nb.textContent = inRound ? `${roundNo}라운드 진행 중` : '다음 라운드 시작';
+
+  const nextIdx = inRound ? roundNo - 1 : roundNo;
+  document.getElementById('previewHead').textContent = inRound ? `지금 오는 사람 (${roundNo}라운드)` : `다음에 오는 사람 (${roundNo + 1}라운드)`;
+  const rd = ROUNDS[nextIdx];
+  document.getElementById('preview').innerHTML = rd ? rd.map(([type, n]) => {
+    const m = MOBS[type];
+    return `<div><b>${m.name}</b> ×${n} <span class="chip" style="background:${TYPES[m.weak].color}">${TYPES[m.weak].name}에 약함</span></div>`;
+  }).join('') : '<div class="note">더 오는 사람이 없습니다.</div>';
+
+  document.querySelectorAll('[data-buy]').forEach(b => {
+    const type = b.dataset.buy;
+    b.classList.toggle('on', buyMode === type);
+    b.disabled = chips < TOWER[type].cost && buyMode !== type;
+  });
+  document.getElementById('cancelBuy').style.display = buyMode ? 'inline-block' : 'none';
+
+  const box = document.getElementById('towerBox');
+  if (!selected) {
+    if (box.dataset.key !== 'none') { box.dataset.key = 'none'; box.innerHTML = '<h3>선택한 타워</h3><div class="none">놓은 타워를 누르면 피처를 살 수 있습니다.</div>'; }
+  } else {
+    const t = selected, f = n => Math.round(n).toLocaleString('ko-KR');
+    const cost = nextFeatCost(t);
+    // 버튼은 상태가 바뀔 때만 다시 만든다 (클릭이 씹히지 않게)
+    const key = [towers.indexOf(t), FEATS.map(k => t.feats[k] ? 1 : 0).join(''), chips >= cost].join('|');
+    if (box.dataset.key !== key) {
+      box.dataset.key = key;
+      box.innerHTML = `<h3>선택한 타워 · ${TOWER[t.type].name} 컨셉</h3>` +
+        FEATS.map(k => `<div class="row"><span><span class="chip" style="background:${TYPES[k].color}">${TYPES[k].name}</span></span>` +
+          (t.feats[k] ? `<span class="note" id="trig_${k}"></span>` : `<button data-feat="${k}" ${chips < cost ? 'disabled' : ''}>사기 · ${cost}칩</button>`) + '</div>').join('') +
+        `<table style="margin-top:6px" id="dmgTable"></table>`;
+      box.querySelectorAll('[data-feat]').forEach(b => b.onclick = () => buyFeat(t, b.dataset.feat));
+    }
+    FEATS.forEach(k => { const el = document.getElementById('trig_' + k); if (el) el.textContent = `보유 · 발동 ${t.trig[k]}회`; });
+    document.getElementById('dmgTable').innerHTML = Object.keys(TYPES).map(k => `<tr><td style="color:${TYPES[k].color}">${TYPES[k].name} 유혹</td><td>${f(t.dmg[k])}</td></tr>`).join('');
+  }
+
+  document.getElementById('legend').innerHTML = Object.keys(MOBS).map(k => {
+    const m = MOBS[k];
+    return `<div class="row"><span>${m.name} <span class="note">의지력 ${m.hp}</span></span><span class="chip" style="background:${TYPES[m.weak].color}">${TYPES[m.weak].name}</span></div>`;
+  }).join('');
+}
+
+// ---------- 입력 ----------
+function cellAt(ev) {
+  const rect = cv.getBoundingClientRect();
+  const c = Math.floor((ev.clientX - rect.left) / rect.width * COLS), r = Math.floor((ev.clientY - rect.top) / rect.height * ROWS);
+  return inB(c, r) ? { c, r } : null;
+}
+cv.addEventListener('click', ev => {
+  const h = cellAt(ev); if (!h || over) return;
+  if (buyMode) {
+    // 터치 화면에는 미리 보기가 없으니, 다른 칸을 처음 누르면 미리 보기만 하고 같은 칸을 한 번 더 누르면 놓는다
+    if (!hover || hover.c !== h.c || hover.r !== h.r) { hover = h; say('미리 보기입니다. 같은 칸을 한 번 더 누르면 놓습니다.'); return; }
+    buyTower(buyMode, h.c, h.r); return;
+  }
+  selected = towers.find(t => t.c === h.c && t.r === h.r) || null;
+  renderAll();
+});
+cv.addEventListener('pointermove', ev => { if (ev.pointerType === 'mouse') hover = cellAt(ev); });
+cv.addEventListener('pointerleave', ev => { if (ev.pointerType === 'mouse') hover = null; });
+document.querySelectorAll('[data-buy]').forEach(b => b.onclick = () => { buyMode = buyMode === b.dataset.buy ? null : b.dataset.buy; renderAll(); });
+document.getElementById('cancelBuy').onclick = () => { buyMode = null; renderAll(); };
+document.getElementById('nextBtn').onclick = startRound;
+document.querySelectorAll('[data-speed]').forEach(b => b.onclick = () => { speed = +b.dataset.speed; document.querySelectorAll('[data-speed]').forEach(x => x.classList.toggle('on', x === b)); });
+document.getElementById('pause').onclick = e => { paused = !paused; e.target.textContent = paused ? '계속' : '일시정지'; e.target.classList.toggle('on', paused); };
+document.getElementById('again').onclick = newGame;
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { buyMode = null; renderAll(); } if (e.key === ' ') { e.preventDefault(); startRound(); } });
+
+// ---------- 루프 ----------
+let last = performance.now(), panelT = 0;
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (!paused && !over && inRound) for (let k = 0; k < speed; k++) { update(dt); if (!inRound || over) break; }
+  else if (!paused && !over) update(dt); // 라운드 사이에도 남은 연출은 마저 흐르게
+  if (msgT > 0) { msgT -= dt; if (msgT <= 0) document.getElementById('msg').textContent = ''; }
+  draw();
+  panelT -= dt; if (panelT <= 0) { renderAll(); panelT = 0.25; }
+  requestAnimationFrame(frame);
+}
+newGame();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
